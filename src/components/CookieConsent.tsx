@@ -10,8 +10,8 @@ import {
 /**
  * KVKK/GDPR uyumlu çerez rıza banner'ı.
  *
- * - İlk ziyarette banner altta çıkar (sticky).
- * - "Kabul Et" / "Sadece Zorunlu" / "Ayarlar" 3 buton.
+ * - İlk ziyarette altta çıkar: mobilde tam genişlik alçak bant, masaüstünde sol altta kart.
+ * - "Reddet" ve "Kabul et" eşit iki düğme; "Ayarlar" metin içinde bağlantı.
  * - Ayarlar modalı: analytics / marketing toggle.
  * - Rıza verildikten sonra 12 ay saklanır, tekrar sorulmaz.
  *
@@ -72,41 +72,43 @@ export default function CookieConsent() {
     <>
       {/* Ana Banner */}
       {!showSettings && (
+        // Mobilde ekranın altına yapışık, tam genişlik ve alçak (eski kart ekranın üçte birini kapatıyordu);
+        // masaüstünde sol altta kart. "Reddet" ve "Kabul et" aynı boyutta, yan yana: ikisi de tek dokunuş.
         <div
           role="dialog"
-          aria-labelledby="cookie-banner-title"
-          className="fixed bottom-4 left-4 right-4 md:left-6 md:right-auto md:max-w-md z-[100] bg-white rounded-2xl shadow-2xl border border-slate-200 p-5"
-          style={{ boxShadow: '0 20px 60px -15px rgba(0,0,0,0.25)' }}
+          aria-label="Çerez tercihi"
+          className="fixed inset-x-0 bottom-0 z-[100] bg-white border-t border-slate-200 px-4 pt-3 shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.25)]
+                     md:inset-x-auto md:left-6 md:bottom-6 md:max-w-md md:rounded-2xl md:border md:p-5 md:shadow-2xl"
+          style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
         >
-          <h2 id="cookie-banner-title" className="font-bold text-[#1B365D] text-base mb-2">
-            🍪 Çerez Kullanımı
-          </h2>
-          <p className="text-sm text-slate-600 leading-relaxed mb-4">
-            Web sitemizde deneyiminizi geliştirmek, kullanımı analiz etmek ve pazarlama içeriklerini
-            kişiselleştirmek için çerezler kullanıyoruz. "Kabul Et" ile tümüne izin verebilir, ayarlardan
-            seçim yapabilirsiniz.{' '}
-            <Link href="/gizlilik-politikasi" className="text-[#0ea5e9] underline hover:no-underline">
+          <p className="text-[13px] md:text-sm text-slate-700 leading-snug">
+            Siteyi geliştirmek ve size uygun reklam göstermek için çerez kullanıyoruz.{' '}
+            <button
+              type="button"
+              onClick={() => setShowSettings(true)}
+              className="text-[#0e7da6] font-semibold underline hover:no-underline"
+            >
+              Ayarlar
+            </button>
+            {' · '}
+            <Link href="/gizlilik-politikasi" className="text-[#0e7da6] font-semibold underline hover:no-underline">
               Detaylar
             </Link>
           </p>
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="mt-2.5 md:mt-4 grid grid-cols-2 gap-2">
             <button
-              onClick={handleAcceptAll}
-              className="flex-1 bg-[#0ea5e9] hover:bg-[#0284c7] text-white font-semibold py-2.5 px-4 rounded-full text-sm transition"
-            >
-              Kabul Et
-            </button>
-            <button
+              type="button"
               onClick={handleRejectAll}
-              className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 px-4 rounded-full text-sm transition"
+              className="min-h-[44px] rounded-full border-2 border-[#1e3a6e] bg-white text-[#1e3a6e] font-bold text-sm px-4 hover:bg-[#e8eef8] transition"
             >
-              Sadece Zorunlu
+              Reddet
             </button>
             <button
-              onClick={() => setShowSettings(true)}
-              className="text-slate-500 hover:text-[#1B365D] text-xs font-semibold py-2.5 px-3 underline"
+              type="button"
+              onClick={handleAcceptAll}
+              className="min-h-[44px] rounded-full border-2 border-[#1e3a6e] bg-[#1e3a6e] text-white font-bold text-sm px-4 hover:bg-[#162c54] transition"
             >
-              Ayarlar
+              Kabul et
             </button>
           </div>
         </div>
