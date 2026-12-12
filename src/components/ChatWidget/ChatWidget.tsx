@@ -11,9 +11,66 @@ type Message = { role: 'user' | 'assistant'; content: string; timestamp?: string
 const INITIAL_MESSAGE: Message = {
   role: 'assistant',
   content:
-    'Merhaba! Ben Sphere Asistan. Kurumsal İngilizce, AI koçluğu veya platform hakkında her şeyi sorabilirsin. Nasıl yardımcı olabilirim?',
+    'Merhaba! Ben Sphere Asistan. Kurslar, e-kitaplar ya da şirketin için eğitim: neye ihtiyacın olduğunu söyle, sana uygun olanı göstereyim.',
   timestamp: new Date().toISOString(),
 };
+
+// ─── Karşılama: sayfaya göre selam + hazır cevaplar ─────────────────────────
+const GREETED_KEY = 'sphere_chat_greeted';   // oturum başına bir kez (sessionStorage)
+const GREET_DELAY_MS = 6000;
+const CONSENT_KEY = 'sphere_cookie_consent_v1';
+
+type Greeting = { text: string; chips: string[] };
+
+/** Bulunulan sayfaya göre karşılama. Sepet/ödeme sayfalarında karşılama yapılmaz (null). */
+function greetingFor(path: string): Greeting | null {
+  if (/^\/(sepet|odeme)/.test(path)) return null;
+  if (path.startsWith('/e-kitaplar')) {
+    return {
+      text: 'Merhaba! Hangi konuda İngilizceye ihtiyacın var? Sana uygun kitabı bulalım.',
+      chips: ['Toplantı ve e-posta için kitap', 'Mülakata hazırlanıyorum', 'Hangi set bana uygun?'],
+    };
+  }
+  if (path.startsWith('/is-ingilizcesi-kursu')) {
+    return {
+      text: 'Merhaba! Kurslarla ilgili bir sorun varsa yardımcı olayım.',
+      chips: ['Seviyemi bilmiyorum', 'Dersler nasıl işliyor?', 'Kurs mu e-kitap mı?'],
+    };
+  }
+  if (/^\/(cozumler|iletisim|referanslar|nasil-calisir|demo)/.test(path)) {
+    return {
+      text: 'Merhaba! Şirketiniz için mi bakıyorsunuz? Size nasıl yardımcı olabilirim?',
+      chips: ['Ekibim için eğitim arıyorum', 'Süreç nasıl işliyor?', 'Demo almak istiyorum'],
+    };
+  }
+  return {
+    text: 'Merhaba! Yardımcı olabileceğim bir şey var mı?',
+    chips: ['Kendim için kurs arıyorum', 'E-kitaplara bakıyorum', 'Şirketim için eğitim'],
+  };
+}
+
+/** Asistan mesajındaki adresleri tıklanabilir yapar (yönlendirme bağlantıları için). */
+function renderWithLinks(text: string) {
+  const parts = text.split(/(https?:\/\/[^\s)<>]+)/g);
+  return parts.map((part, i) => {
+    if (!/^https?:\/\//.test(part)) return <span key={i}>{part}</span>;
+    const url = part.replace(/[.,;:!?]+$/, '');
+    const tail = part.slice(url.length);
+    const own = /^https?:\/\/(www\.)?sphereenglish\.com/i.test(url);
+    return (
+      <span key={i}>
+        <a
+          href={url}
+          {...(own ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+          style={{ color: '#0e7da6', fontWeight: 600, textDecoration: 'underline', wordBreak: 'break-all' }}
+        >
+          {url.replace(/^https?:\/\/(www\.)?/, '')}
+        </a>
+        {tail}
+      </span>
+    );
+  });
+}
 
 function getOrCreateSessionId(): string {
   if (typeof window === 'undefined') return '';
@@ -35,6 +92,9 @@ export default function ChatWidget() {
   const [loading, setLoading] = useState(false);
   const [leadCaptured, setLeadCaptured] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
+  const [greeting, setGreeting] = useState<Greeting | null>(null);   // sayfaya göre karşılama içeriği
+  const [showGreeting, setShowGreeting] = useState(false);            // düğmenin yanındaki balon
+  const [bannerOpen, setBannerOpen] = useState(false);                // çerez bandı açık mı (düğme üstüne binmesin)
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -50,6 +110,32 @@ export default function ChatWidget() {
         }
       } catch {}
     }
+  }, []);
+
+  // Karşılama: sayfa açıldıktan birkaç saniye sonra, oturumda bir kez, sohbet açılmamışsa balon göster.
+  // Sohbeti kendiliğinden AÇMAZ; ziyaretçi balona ya da hazır cevaplardan birine dokunursa açılır.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const g = greetingFor(window.location.pathname);
+    setGreeting(g);
+    if (!g) return;
+    let already = false;
+    try { already = sessionStorage.getItem(GREETED_KEY) === '1' || !!localStorage.getItem(MESSAGES_KEY); } catch {}
+    if (already) return;
+    const t = window.setTimeout(() => {
+      setShowGreeting(true);
+      try { sessionStorage.setItem(GREETED_KEY, '1'); } catch {}
+    }, GREET_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Çerez bandı açıkken (henüz seçim yapılmamışken) mobilde sohbet düğmesi bandın düğmelerini kapatmasın
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const check = () => { try { setBannerOpen(!localStorage.getItem(CONSENT_KEY)); } catch { setBannerOpen(false); } };
+    check();
+    window.addEventListener('cookie-consent-updated', check);
+    return () => window.removeEventListener('cookie-consent-updated', check);
   }, []);
 
   // Mesajları kaydet
@@ -79,8 +165,8 @@ export default function ChatWidget() {
     }
   }, [input]);
 
-  async function sendMessage() {
-    const text = input.trim();
+  async function sendMessage(preset?: string) {
+    const text = (preset ?? input).trim();
     if (!text || loading) return;
 
     const userMsg: Message = { role: 'user', content: text, timestamp: new Date().toISOString() };
@@ -136,6 +222,13 @@ export default function ChatWidget() {
     }
   }
 
+  /** Hazır cevaba dokunuldu: sohbeti aç ve o cümleyi ziyaretçinin mesajı olarak gönder */
+  function pickChip(chip: string) {
+    setShowGreeting(false);
+    setIsOpen(true);
+    sendMessage(chip);
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -156,9 +249,9 @@ export default function ChatWidget() {
     <>
       {/* Açma/kapama butonu */}
       <button
-        onClick={() => setIsOpen((v) => !v)}
+        onClick={() => { setShowGreeting(false); setIsOpen((v) => !v); }}
         aria-label={isOpen ? 'Sohbeti kapat' : 'Sohbeti aç'}
-        className="sphere-chat-toggle"
+        className={`sphere-chat-toggle${bannerOpen ? ' sphere-chat-raised' : ''}`}
         style={{
           position: 'fixed',
           bottom: 24,
@@ -212,6 +305,47 @@ export default function ChatWidget() {
           </>
         )}
       </button>
+
+      {/* Karşılama balonu — düğmenin üstünde; sohbeti açmadan selam verir ve hazır cevap sunar */}
+      {showGreeting && !isOpen && greeting && (
+        <div
+          className={`sphere-chat-greeting${bannerOpen ? ' sphere-chat-raised' : ''}`}
+          role="status"
+          style={{
+            position: 'fixed', bottom: 96, right: 24, zIndex: 9998,
+            width: 290, maxWidth: 'calc(100vw - 32px)',
+            background: 'white', borderRadius: 16, padding: '14px 14px 12px',
+            boxShadow: '0 12px 40px rgba(8, 37, 103, 0.22)', border: '1px solid #e6ebf2',
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowGreeting(false)}
+            aria-label="Karşılamayı kapat"
+            style={{ position: 'absolute', top: 6, right: 8, background: 'transparent', border: 'none', color: '#94a3b8', fontSize: 18, lineHeight: 1, cursor: 'pointer', padding: 4 }}
+          >×</button>
+          <button
+            type="button"
+            onClick={() => { setShowGreeting(false); setIsOpen(true); }}
+            style={{ display: 'block', textAlign: 'left', background: 'transparent', border: 'none', padding: '0 18px 0 0', cursor: 'pointer', color: '#1e3a6e', fontSize: 14, lineHeight: 1.45, fontWeight: 600 }}
+          >
+            {greeting.text}
+          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+            {greeting.chips.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => pickChip(c)}
+                style={{ background: '#e8eef8', color: '#1e3a6e', border: '1px solid #c7d4ea', borderRadius: 999, padding: '7px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Sohbet penceresi */}
       {isOpen && (
@@ -311,10 +445,25 @@ export default function ChatWidget() {
                     boxShadow: m.role === 'assistant' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
                   }}
                 >
-                  {m.content}
+                  {m.role === 'assistant' ? renderWithLinks(m.content) : m.content}
                 </div>
               </div>
             ))}
+            {/* Sohbet henüz başlamadıysa hazır cevaplar */}
+            {messages.length === 1 && !loading && greeting && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '4px 0 12px' }}>
+                {greeting.chips.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => pickChip(c)}
+                    style={{ background: 'white', color: '#1e3a6e', border: '1px solid #c7d4ea', borderRadius: 999, padding: '7px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            )}
             {loading && (
               <div style={{ display: 'flex', marginBottom: 12 }}>
                 <div
@@ -382,7 +531,7 @@ export default function ChatWidget() {
                 onBlur={(e) => (e.currentTarget.style.borderColor = '#e5e7eb')}
               />
               <button
-                onClick={sendMessage}
+                onClick={() => sendMessage()}
                 disabled={!input.trim() || loading}
                 aria-label="Gönder"
                 style={{
@@ -436,6 +585,13 @@ export default function ChatWidget() {
             bottom: 16px !important;
             right: 16px !important;
           }
+          .sphere-chat-greeting {
+            right: 16px !important;
+            bottom: 86px !important;
+          }
+          /* Çerez bandı açıkken (mobilde alt bant ~120px) düğme ve balon bandın üstüne çıkar */
+          .sphere-chat-toggle.sphere-chat-raised { bottom: 136px !important; }
+          .sphere-chat-greeting.sphere-chat-raised { bottom: 206px !important; }
         }
       `}</style>
     </>
