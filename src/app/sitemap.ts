@@ -3,6 +3,7 @@ export const revalidate = 0;
 
 import type { MetadataRoute } from 'next';
 import { getBlogPosts } from '@/lib/notion';
+import { fetchAppBlogPosts } from '@/lib/app-blog';
 import {
   fetchAllSolutionSlugs,
   fetchPublishedBlogPosts,
@@ -258,6 +259,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const blogEntries: { slug: string; date: string }[] = [];
   const blogSlugSeen = new Set<string>();
+
+  // Uygulama panelinden yazılan yazılar (öncelikli)
+  for (const p of await fetchAppBlogPosts()) {
+    if (p.slug && !blogSlugSeen.has(p.slug)) {
+      blogSlugSeen.add(p.slug);
+      blogEntries.push({ slug: p.slug, date: p.updatedAt || p.publishedAt || today });
+    }
+  }
 
   if (cmsResult.status === 'fulfilled' && cmsResult.value) {
     for (const p of cmsResult.value as any[]) {

@@ -9,13 +9,15 @@ import Footer from '@/components/Footer';
 import { getBlogPostBySlug, getPageBlocks, BlogBlock } from '@/lib/notion';
 import { fetchBlogPostBySlug } from '@/payload/api';
 import { LexicalContent } from '@/payload/lexical-render';
+import { fetchAppBlogPost } from '@/lib/app-blog';
+import BlogMarkdown from '@/components/BlogMarkdown';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
 type UnifiedPost = {
-  source: 'cms' | 'notion';
+  source: 'app' | 'cms' | 'notion';
   id: string;
   title: string;
   slug: string;
@@ -23,13 +25,35 @@ type UnifiedPost = {
   category: string;
   cover: string;
   date: string;
+  /** Son güncelleme (yalnızca uygulama panelinden gelen yazılarda) */
+  modified?: string;
   author: string;
+  /** Uygulama panelinden gelen Markdown içerik */
+  markdown?: string;
   // CMS richText (Lexical) OR Notion blocks
   cmsContent?: any;
   notionBlocks?: BlogBlock[];
 };
 
 async function loadPost(slug: string): Promise<UnifiedPost | null> {
+  // 0) Uygulama paneli (öncelikli kaynak)
+  const app = await fetchAppBlogPost(slug);
+  if (app) {
+    return {
+      source: 'app',
+      id: `app-${app.id}`,
+      title: app.title,
+      slug: app.slug,
+      summary: app.summary || '',
+      category: app.category || '',
+      cover: app.coverUrl || '',
+      date: app.publishedAt || '',
+      modified: app.updatedAt || app.publishedAt || '',
+      author: app.author || 'Sphere English',
+      markdown: app.content || '',
+    };
+  }
+
   // 1) Try Payload CMS
   try {
     const cms = await fetchBlogPostBySlug(slug);
@@ -104,6 +128,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         url: `https://www.sphereenglish.com/blog/${slug}`,
         type: 'article',
         publishedTime: post.date,
+        ...(post.modified ? { modifiedTime: post.modified } : {}),
         images: post.cover ? [{ url: post.cover, width: 1200, height: 630 }] : [],
       },
     };
@@ -182,7 +207,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     description: post.summary || post.title,
     image: post.cover || 'https://www.sphereenglish.com/assets/images/hero_online_english_lesson.png',
     datePublished: post.date,
-    dateModified: post.date,
+    dateModified: post.modified || post.date,
     author: {
       '@type': 'Organization',
       name: post.author || 'Sphere English',
@@ -251,7 +276,9 @@ export default async function BlogPostPage({ params }: PageProps) {
           )}
 
           <article className="prose-content">
-            {post.source === 'cms' && post.cmsContent ? (
+            {post.source === 'app' && post.markdown ? (
+              <BlogMarkdown source={post.markdown} />
+            ) : post.source === 'cms' && post.cmsContent ? (
               <LexicalContent content={post.cmsContent} />
             ) : post.source === 'notion' && post.notionBlocks && post.notionBlocks.length > 0 ? (
               post.notionBlocks.map(renderNotionBlock)
