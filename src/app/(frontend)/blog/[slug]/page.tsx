@@ -28,6 +28,9 @@ type UnifiedPost = {
   /** Son güncelleme (yalnızca uygulama panelinden gelen yazılarda) */
   modified?: string;
   author: string;
+  /** Panelde girilen SEO başlığı ve açıklaması (boşsa başlık ve özet kullanılır) */
+  seoTitle?: string;
+  seoDescription?: string;
   /** Uygulama panelinden gelen Markdown içerik */
   markdown?: string;
   // CMS richText (Lexical) OR Notion blocks
@@ -51,6 +54,8 @@ async function loadPost(slug: string): Promise<UnifiedPost | null> {
       modified: app.updatedAt || app.publishedAt || '',
       author: app.author || 'Sphere English',
       markdown: app.content || '',
+      seoTitle: app.seoTitle || '',
+      seoDescription: app.seoDescription || '',
     };
   }
 
@@ -118,13 +123,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const { slug } = await params;
     const post = await loadPost(slug);
     if (!post) return { title: 'Blog Yazısı Bulunamadı' };
+    const metaTitle = post.seoTitle || post.title;
+    const metaDescription = post.seoDescription || post.summary || post.title;
     return {
-      title: post.title,
-      description: post.summary || post.title,
+      title: metaTitle,
+      description: metaDescription,
       alternates: { canonical: `https://www.sphereenglish.com/blog/${slug}` },
       openGraph: {
-        title: post.title,
-        description: post.summary || post.title,
+        title: metaTitle,
+        description: metaDescription,
         url: `https://www.sphereenglish.com/blog/${slug}`,
         type: 'article',
         publishedTime: post.date,
@@ -204,7 +211,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
     headline: post.title,
-    description: post.summary || post.title,
+    description: post.seoDescription || post.summary || post.title,
     image: post.cover || 'https://www.sphereenglish.com/assets/images/hero_online_english_lesson.png',
     datePublished: post.date,
     dateModified: post.modified || post.date,

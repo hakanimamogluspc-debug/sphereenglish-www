@@ -17,6 +17,8 @@ export interface AppBlogPost {
   publishedAt: string;
   updatedAt: string;
   content?: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
 }
 
 export async function fetchAppBlogPosts(): Promise<AppBlogPost[]> {
