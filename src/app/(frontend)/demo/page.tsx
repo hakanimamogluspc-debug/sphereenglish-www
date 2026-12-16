@@ -167,11 +167,19 @@ export default function DemoPage() {
 
         {step === 4 && (
         <section className="pb-16 sm:pb-24 px-4 sm:px-6">
-          <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-6 items-start">
 
-            {/* Sol sütun: takvim + (altında) e-kitap önerisi */}
-            <div className="space-y-6">
+            {/* Sol: takvim → aynı kutuda saat seçimi → saat seçilince iletişim formu */}
             <div className="bg-white rounded-3xl shadow-sm border border-[#e8f0fe] p-6">
+              {selectedDate && selectedSlot ? (
+                <BookingForm
+                  date={selectedDate}
+                  slot={selectedSlot}
+                  profile={profile}
+                  onBack={() => setSelectedSlot(null)}
+                />
+              ) : (
+              <>
               <div className="flex items-center justify-between mb-4">
                 <button onClick={prevMonth} className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" aria-label="Önceki ay">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M15 18l-6-6 6-6" /></svg>
@@ -235,30 +243,11 @@ export default function DemoPage() {
                 <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-gray-100 border border-gray-300"></span> Kapalı</div>
                 <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-[#0ea5e9]"></span> Seçili</div>
               </div>
-            </div>
-            {/* Geniş ekranda takvimin altındaki boş alanda */}
-            <div className="hidden lg:block"><BookRecs profile={profile} /></div>
-            </div>
 
-            {/* Slots / Form */}
-            <div className="bg-white rounded-3xl shadow-sm border border-[#e8f0fe] p-6">
               {!selectedDate ? (
-                <div className="flex flex-col items-center justify-center h-full min-h-[400px] text-center">
-                  <div className="w-16 h-16 rounded-2xl bg-blue-50 flex items-center justify-center mb-4">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0ea5e9" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-                  </div>
-                  <h3 className="text-lg font-bold mb-2" style={{ color: '#1B365D' }}>Bir tarih seçin</h3>
-                  <p className="text-sm text-gray-500 max-w-sm">Sol taraftaki takvimden yeşil işaretli müsait bir gün seçin, saat seçenekleri burada görünecek.</p>
-                </div>
-              ) : selectedSlot ? (
-                <BookingForm
-                  date={selectedDate}
-                  slot={selectedSlot}
-                  profile={profile}
-                  onBack={() => setSelectedSlot(null)}
-                />
+                <p className="mt-5 pt-4 border-t border-[#eef2f8] text-sm text-gray-500">Yeşil işaretli müsait bir gün seç; saat seçenekleri hemen burada açılır.</p>
               ) : (
-                <>
+                <div className="mt-5 pt-5 border-t border-[#eef2f8]">
                   <div className="mb-4">
                     <p className="text-[11px] font-bold tracking-[0.14em] uppercase mb-1" style={{ color: '#0ea5e9' }}>SEÇİLİ TARİH</p>
                     <h3 className="text-lg font-bold" style={{ color: '#1B365D' }}>{fmtDateTr(selectedDate)}</h3>
@@ -289,15 +278,18 @@ export default function DemoPage() {
                         })}
                       </div>
                       <p className="text-[11px] text-gray-500">
-                        Her randevu 30 dakika sürer. Bir saat seçin, sonraki ekranda bilgilerinizi doldurup onaylayın.
+                        Her randevu 30 dakika sürer. Bir saat seç, sonraki ekranda bilgilerini doldurup onayla.
                       </p>
                     </>
                   )}
-                </>
+                </div>
+              )}
+              </>
               )}
             </div>
-            {/* Telefonda: saat/form kutusunun altında */}
-            <div className="lg:hidden"><BookRecs profile={profile} /></div>
+
+            {/* Sağ: forma göre e-kitap önerisi (telefonda takvim kutusunun altında) */}
+            <div className="lg:sticky lg:top-24"><BookRecs profile={profile} /></div>
           </div>
         </section>
         )}
