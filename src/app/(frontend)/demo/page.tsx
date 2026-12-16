@@ -5,6 +5,12 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { trackLead } from '@/lib/analytics/meta-pixel';
 import { trackLinkedInConversion } from '@/lib/analytics/linkedin';
+import ProfileSteps, { STEP_NAMES } from './ProfileSteps';
+import BookRecs from './BookRecs';
+import { DemoProfile, EMPTY_PROFILE } from './profile';
+
+// Yarıda bırakıp sayfayı yenileyen ziyaretçi baştan başlamasın diye yanıtlar sekme kapanana kadar saklanır
+const DRAFT_KEY = 'sphere_demo_profile_v1';
 
 // Sphere backend base URL
 const API_BASE =
@@ -45,6 +51,30 @@ export default function DemoPage() {
   const [loadingSlots, setLoadingSlots] = useState(false);
 
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+
+  // Takvim öncesi kısa ihtiyaç formu: adım 1–3 form, adım 4 takvim
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [profile, setProfile] = useState<DemoProfile>(EMPTY_PROFILE);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && typeof d === 'object') setProfile({ ...EMPTY_PROFILE, ...d, ratings: { ...(d.ratings ?? {}) } });
+      }
+    } catch { /* saklama kapalıysa form yine çalışır */ }
+  }, []);
+  function patchProfile(patch: Partial<DemoProfile>) {
+    setProfile((p) => {
+      const next = { ...p, ...patch };
+      try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(next)); } catch { /* yok say */ }
+      return next;
+    });
+  }
+  function goStep(n: 1 | 2 | 3 | 4) {
+    setStep(n);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   // Load month availability
   useEffect(() => {
@@ -101,18 +131,46 @@ export default function DemoPage() {
           <div className="relative max-w-2xl mx-auto">
             <p className="text-[11px] font-bold tracking-[0.22em] uppercase mb-4" style={{ color: '#0ea5e9' }}>DEMO RANDEVUSU</p>
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-4 leading-tight" style={{ color: '#1B365D' }}>
-              Bir tarih seç,<br /> beraber konuşalım
+              {step < 4 ? <>Demo randevunu al</> : <>Bir tarih seç,<br /> beraber konuşalım</>}
             </h1>
             <p className="text-base md:text-lg leading-relaxed" style={{ color: '#4a5568' }}>
-              30 dakikalık birebir görüşme. İhtiyaçlarınızı dinleyip size özel İngilizce programını beraber belirleyelim.
+              {step < 4
+                ? 'Üç kısa adım, sonra takvim. Yaklaşık 1 dakika sürer; görüşmeyi sana göre hazırlarız.'
+                : '30 dakikalık birebir görüşme. İhtiyaçlarını dinleyip sana özel İngilizce programını beraber belirleyelim.'}
             </p>
           </div>
         </section>
 
-        <section className="pb-16 sm:pb-24 px-4 sm:px-6">
-          <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Adım göstergesi */}
+        <div className={`mx-auto px-4 sm:px-6 mb-5 ${step < 4 ? 'max-w-xl' : 'max-w-5xl'}`}>
+          <div className="flex gap-1.5 mb-2" aria-hidden="true">
+            {[1, 2, 3, 4].map((n) => (
+              <span key={n} className={`h-[5px] flex-1 rounded-full transition-colors ${n <= step ? 'bg-[#13a9e0]' : 'bg-[#dbe3ef]'}`} />
+            ))}
+          </div>
+          <div className="flex items-center justify-between text-[12.5px] text-[#64748b]">
+            <span>{step} / 4 · {STEP_NAMES[step - 1]}</span>
+            {step === 4 && (
+              <button type="button" onClick={() => goStep(3)} className="font-semibold text-[#0e7da6] hover:underline">Yanıtlarımı düzenle</button>
+            )}
+          </div>
+        </div>
 
-            {/* Calendar */}
+        {step < 4 && (
+          <section className="pb-16 sm:pb-24 px-4 sm:px-6">
+            <div className="max-w-xl mx-auto">
+              <ProfileSteps step={step} profile={profile} onChange={patchProfile} onStep={goStep} />
+              <p className="text-[12.5px] text-[#64748b] text-center mt-3.5">Bilgilerin yalnızca demo görüşmesini hazırlamak için kullanılır.</p>
+            </div>
+          </section>
+        )}
+
+        {step === 4 && (
+        <section className="pb-16 sm:pb-24 px-4 sm:px-6">
+          <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+
+            {/* Sol sütun: takvim + (altında) e-kitap önerisi */}
+            <div className="space-y-6">
             <div className="bg-white rounded-3xl shadow-sm border border-[#e8f0fe] p-6">
               <div className="flex items-center justify-between mb-4">
                 <button onClick={prevMonth} className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" aria-label="Önceki ay">
@@ -178,6 +236,9 @@ export default function DemoPage() {
                 <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-[#0ea5e9]"></span> Seçili</div>
               </div>
             </div>
+            {/* Geniş ekranda takvimin altındaki boş alanda */}
+            <div className="hidden lg:block"><BookRecs profile={profile} /></div>
+            </div>
 
             {/* Slots / Form */}
             <div className="bg-white rounded-3xl shadow-sm border border-[#e8f0fe] p-6">
@@ -193,6 +254,7 @@ export default function DemoPage() {
                 <BookingForm
                   date={selectedDate}
                   slot={selectedSlot}
+                  profile={profile}
                   onBack={() => setSelectedSlot(null)}
                 />
               ) : (
@@ -234,8 +296,11 @@ export default function DemoPage() {
                 </>
               )}
             </div>
+            {/* Telefonda: saat/form kutusunun altında */}
+            <div className="lg:hidden"><BookRecs profile={profile} /></div>
           </div>
         </section>
+        )}
       </main>
       <Footer />
     </>
@@ -243,18 +308,20 @@ export default function DemoPage() {
 }
 
 // ─── Booking Form (adım 2) ────────────────────────────────────────────
-function BookingForm({ date, slot, onBack }: { date: string; slot: Slot; onBack: () => void }) {
+function BookingForm({ date, slot, profile, onBack }: { date: string; slot: Slot; profile: DemoProfile; onBack: () => void }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [company, setCompany] = useState('');
   const [message, setMessage] = useState('');
+  const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!consent) { setError('Devam etmek için onay kutusunu işaretle.'); return; }
     setLoading(true); setError('');
     try {
       const res = await fetch(`${API_BASE}/api/demo/book`, {
@@ -264,11 +331,13 @@ function BookingForm({ date, slot, onBack }: { date: string; slot: Slot; onBack:
           date, time: slot.start,
           name, email, phone: phone || undefined,
           company: company || undefined, message: message || undefined,
+          profile, kvkkConsent: true,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Bir hata oluştu.');
       setSuccess(true);
+      try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* yok say */ }
       trackLead({ source: 'demo_booking', value: 0 });
       trackLinkedInConversion('demo');
     } catch (err: any) {
@@ -333,14 +402,19 @@ function BookingForm({ date, slot, onBack }: { date: string; slot: Slot; onBack:
           <textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Görüşmede odaklanmak istediğiniz konu…" className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-[#0ea5e9] resize-none" />
         </div>
 
+        <label className="flex items-start gap-2.5 text-[12.5px] text-gray-500 leading-relaxed cursor-pointer">
+          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#1e3a6e]" />
+          <span>
+            Bilgilerimin demo görüşmemi planlamak ve benimle iletişime geçmek amacıyla işlenmesini kabul ediyorum.{' '}
+            <a href="/gizlilik-politikasi" target="_blank" rel="noopener" className="text-[#0e7da6] underline">Aydınlatma metni</a>
+          </span>
+        </label>
+
         {error && <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>}
 
         <button type="submit" disabled={loading} className="w-full py-3 rounded-lg bg-[#0ea5e9] hover:bg-[#0284c7] text-white font-bold text-sm transition disabled:opacity-50">
           {loading ? 'Kaydediliyor…' : 'Randevuyu Onayla'}
         </button>
-        <p className="text-[11px] text-gray-400 text-center">
-          Onaylayarak Sphere English'in demo görüşmesi için sizinle iletişime geçmesine izin vermiş olursunuz.
-        </p>
       </form>
     </div>
   );
